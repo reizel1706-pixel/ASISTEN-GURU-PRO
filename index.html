@@ -142,15 +142,44 @@
         </div>
 
         <div class="bg-white rounded-2xl p-4 border space-y-3 no-print">
-          <h3 class="font-bold text-sm text-emerald-900">Paket Mengajar & Kalkulator Hari Efektif</h3>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="font-bold text-sm text-emerald-900">Paket Mengajar & Kalkulator Hari Efektif</h3>
+            <span class="text-[11px] text-slate-400">Rumus: (JP/Minggu × Pekan) − Potong Libur</span>
+          </div>
           <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-            <select id="cfg-jenjang" class="border rounded-xl px-3 py-2"><option>MI</option><option selected>MTs</option><option>MA</option><option>MAK</option></select>
-            <input id="cfg-fase" placeholder="Fase (mis: Fase D)" class="border rounded-xl px-3 py-2">
-            <input id="cfg-mapel" placeholder="Mapel (mis: Fiqih)" class="border rounded-xl px-3 py-2">
-            <input id="cfg-jp-minggu" type="number" min="1" value="4" placeholder="JP/Minggu" class="border rounded-xl px-3 py-2">
-            <input id="cfg-pekan" type="number" min="1" max="30" value="16" placeholder="Pekan Efektif" class="border rounded-xl px-3 py-2">
-            <input id="cfg-libur-jp" type="number" min="0" value="0" placeholder="Potong JP Libur" class="border rounded-xl px-3 py-2">
-            <button type="button" onclick="saveAwal()" class="sm:col-span-2 bg-emerald-700 text-white font-bold rounded-xl py-2">Simpan & Hitung JP</button>
+            <div>
+              <label class="text-[10px] text-slate-500 font-semibold">Jenjang</label>
+              <select id="cfg-jenjang" onchange="syncKelasOptions()" class="w-full border rounded-xl px-3 py-2 mt-0.5">
+                <option>MI</option><option selected>MTs</option><option>MA</option><option>MAK</option>
+              </select>
+            </div>
+            <div>
+              <label class="text-[10px] text-slate-500 font-semibold">Kelas / Rombel</label>
+              <select id="cfg-kelas" onchange="onKelasChange()" class="w-full border rounded-xl px-3 py-2 mt-0.5"></select>
+            </div>
+            <div>
+              <label class="text-[10px] text-slate-500 font-semibold">Fase (Otomatis)</label>
+              <input id="cfg-fase" placeholder="Fase D" class="w-full border rounded-xl px-3 py-2 mt-0.5 bg-emerald-50/50">
+            </div>
+            <div>
+              <label class="text-[10px] text-slate-500 font-semibold">Mata Pelajaran</label>
+              <input id="cfg-mapel" placeholder="Mapel (mis: Fiqih)" class="w-full border rounded-xl px-3 py-2 mt-0.5">
+            </div>
+            <div>
+              <label class="text-[10px] text-slate-500 font-semibold">JP / Minggu</label>
+              <input id="cfg-jp-minggu" type="number" min="1" value="4" class="w-full border rounded-xl px-3 py-2 mt-0.5">
+            </div>
+            <div>
+              <label class="text-[10px] text-slate-500 font-semibold">Pekan Efektif</label>
+              <input id="cfg-pekan" type="number" min="1" max="30" value="16" class="w-full border rounded-xl px-3 py-2 mt-0.5">
+            </div>
+            <div>
+              <label class="text-[10px] text-slate-500 font-semibold">Potong JP Libur</label>
+              <input id="cfg-libur-jp" type="number" min="0" value="0" class="w-full border rounded-xl px-3 py-2 mt-0.5">
+            </div>
+            <div class="flex items-end">
+              <button type="button" onclick="saveAwal()" class="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-bold rounded-xl py-2">Simpan & Hitung JP</button>
+            </div>
           </div>
         </div>
 
@@ -410,7 +439,7 @@
   function defaultDB(nama) {
     return {
       profil: { nama: 'Bapak/Ibu Guru', nip: '-', ta: '2026/2027 - Ganjil', kamad: '-' },
-      paket: { jenjang: 'MTs', fase: 'Fase D', mapel: 'Fiqih', jpMinggu: 4, pekan: 16, liburJp: 0 },
+      paket: { jenjang: 'MTs', kelas: '7A', fase: 'Fase D', mapel: 'Fiqih', jpMinggu: 4, pekan: 16, liburJp: 0 },
       jadwal: [], siswa: [], absensi: {},
       tpList: [{ id: 'tp1', kode: 'TP 1', desc: 'Memahami konsep dasar', kktp: 75 }],
       sumatifCount: 3, nilai: {}, jurnal: [], admKelas: ''
@@ -446,26 +475,64 @@
     if (st === 'ulangan') renderNilai();
   }
 
+  function detectFaseFromKelas(kelasStr) {
+    const m = String(kelasStr || '').match(/\d+/);
+    if (!m) return '';
+    const n = Number(m[0]);
+    if (n >= 1 && n <= 2) return 'Fase A';
+    if (n >= 3 && n <= 4) return 'Fase B';
+    if (n >= 5 && n <= 6) return 'Fase C';
+    if (n >= 7 && n <= 9) return 'Fase D';
+    if (n === 10) return 'Fase E';
+    if (n >= 11 && n <= 12) return 'Fase F';
+    return '';
+  }
+
+  function syncKelasOptions() {
+    const jenjang = document.getElementById('cfg-jenjang').value;
+    const baseGrades = jenjang === 'MI' ? ['1','2','3','4','5','6']
+      : jenjang === 'MTs' ? ['7','8','9']
+      : ['10','11','12'];
+    const emisRombels = [...new Set((db?.siswa || []).map(s => s.kelas).filter(Boolean))];
+    const defaults = baseGrades.flatMap(g => [`${g}A`, `${g}B`]);
+    const all = [...new Set([...emisRombels, ...defaults])].sort();
+
+    const sel = document.getElementById('cfg-kelas');
+    const prev = db?.paket?.kelas || sel.value;
+    sel.innerHTML = all.map(k => `<option value="${k}">${k}</option>`).join('');
+    if (all.includes(prev)) sel.value = prev;
+    else if (all.length) sel.value = all[0];
+    onKelasChange();
+  }
+
+  function onKelasChange() {
+    const kelas = document.getElementById('cfg-kelas').value;
+    const autoFase = detectFaseFromKelas(kelas);
+    if (autoFase) document.getElementById('cfg-fase').value = autoFase;
+  }
+
   function syncAll() {
     const p = db.profil, pk = db.paket;
     const jpEfektif = Math.max(0, (Number(pk.jpMinggu)||0)*(Number(pk.pekan)||0) - (Number(pk.liburJp)||0));
     document.getElementById('sb-madrasah').textContent = activeM.nama;
-    document.getElementById('sb-paket').textContent = `${pk.jenjang} • ${pk.fase || '-'} • ${pk.mapel || '-'}`;
-    document.getElementById('hdr-sub').textContent = `${activeM.nama} (${pk.mapel || '-'})`;
+    document.getElementById('sb-paket').textContent = `${pk.jenjang} • ${pk.kelas || '-'} (${pk.fase || '-'}) • ${pk.mapel || '-'}`;
+    document.getElementById('hdr-sub').textContent = `${activeM.nama} • ${pk.kelas || '-'} (${pk.fase || '-'})`;
     document.getElementById('dash-tgl').textContent = new Date().toLocaleDateString('id-ID', { weekday:'long', day:'numeric', month:'long', year:'numeric' });
     document.getElementById('dash-sapaan').textContent = `Assalamu'alaikum, ${p.nama}`;
-    document.getElementById('dash-jp-info').textContent = `Estimasi JP Efektif: ${jpEfektif} JP`;
+    document.getElementById('dash-jp-info').textContent = `Estimasi JP Efektif: ${jpEfektif} JP (${pk.kelas || '-'} • ${pk.fase || '-'})`;
     document.getElementById('print-madrasah').textContent = activeM.nama;
     document.getElementById('print-ta').textContent = `Tahun Pelajaran ${p.ta || '-'}`;
     document.getElementById('ttd-kamad').textContent = p.kamad || '-';
     document.getElementById('ttd-guru').textContent = p.nama || '-';
 
-    document.getElementById('cfg-jenjang').value = pk.jenjang;
-    document.getElementById('cfg-fase').value = pk.fase;
-    document.getElementById('cfg-mapel').value = pk.mapel;
-    document.getElementById('cfg-jp-minggu').value = pk.jpMinggu;
-    document.getElementById('cfg-pekan').value = pk.pekan;
-    document.getElementById('cfg-libur-jp').value = pk.liburJp;
+    document.getElementById('cfg-jenjang').value = pk.jenjang || 'MTs';
+    syncKelasOptions();
+    if (pk.kelas) document.getElementById('cfg-kelas').value = pk.kelas;
+    document.getElementById('cfg-fase').value = pk.fase || detectFaseFromKelas(pk.kelas) || '';
+    document.getElementById('cfg-mapel').value = pk.mapel || '';
+    document.getElementById('cfg-jp-minggu').value = pk.jpMinggu ?? 4;
+    document.getElementById('cfg-pekan').value = pk.pekan ?? 16;
+    document.getElementById('cfg-libur-jp').value = pk.liburJp ?? 0;
     document.getElementById('adm-kelas').value = db.admKelas || '';
     document.getElementById('p-nama').value = p.nama || '';
     document.getElementById('p-nip').value = p.nip || '';
@@ -475,9 +542,12 @@
     renderJadwal(); renderTP(); renderRombelSel(); renderAbsensi(); renderJurnal(); renderNilai();
   }
   function saveAwal() {
+    const kelas = document.getElementById('cfg-kelas').value;
+    const fase = document.getElementById('cfg-fase').value.trim() || detectFaseFromKelas(kelas);
     db.paket = {
       jenjang: document.getElementById('cfg-jenjang').value,
-      fase: document.getElementById('cfg-fase').value.trim(),
+      kelas,
+      fase,
       mapel: document.getElementById('cfg-mapel').value.trim(),
       jpMinggu: Number(document.getElementById('cfg-jp-minggu').value) || 0,
       pekan: Number(document.getElementById('cfg-pekan').value) || 0,
@@ -533,11 +603,11 @@
     const topic = document.getElementById('ai-topic').value.trim() || db.paket.mapel || 'Materi Madrasah';
     const out = document.getElementById('ai-output');
     if (!c.key) {
-      out.textContent = `[Template Offline]\nFormat: ${fmt}\nMadrasah: ${activeM.nama} (${db.paket.jenjang})\nTopik: ${topic}\n- TP: Memahami ${topic}.\n- Kegiatan: Pembukaan, eksplorasi, diskusi, refleksi.\n- Asesmen: Formatif & Sumatif.`;
+      out.textContent = `[Template Offline]\nFormat: ${fmt}\nMadrasah: ${activeM.nama} (${db.paket.jenjang} • ${db.paket.kelas} • ${db.paket.fase})\nTopik: ${topic}\n- TP: Memahami ${topic}.\n- Kegiatan: Pembukaan, eksplorasi, diskusi, refleksi.\n- Asesmen: Formatif & Sumatif.`;
       return;
     }
     out.textContent = 'Memproses...';
-    const prompt = `Buatkan ${fmt} untuk madrasah (${activeM.nama}, ${db.paket.jenjang}, ${db.paket.fase}) dengan topik: ${topic}.`;
+    const prompt = `Buatkan ${fmt} untuk madrasah (${activeM.nama}, ${db.paket.jenjang}, kelas ${db.paket.kelas}, ${db.paket.fase}) dengan topik: ${topic}.`;
     try {
       if (c.provider === 'gemini') {
         const model = c.model || 'gemini-2.5-flash';
